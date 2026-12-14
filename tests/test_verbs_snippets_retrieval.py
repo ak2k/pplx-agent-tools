@@ -260,7 +260,25 @@ def test_the_lock_gives_the_flake_python_pillow_13_or_newer() -> None:
     # tomllib is stdlib from python 3.11; requires-python still admits 3.10.
     tomllib = pytest.importorskip("tomllib")
 
-    env = {"python_full_version": "3.12.0", "python_version": "3.12"}
+    # Every python 3.12 patch release on each system flake.nix declares, so a
+    # lock that forks pillow by patch release or platform cannot slip past.
+    platforms = [
+        ("linux", "Linux", "x86_64"),
+        ("linux", "Linux", "aarch64"),
+        ("darwin", "Darwin", "arm64"),
+        ("darwin", "Darwin", "x86_64"),
+    ]
+    envs = [
+        {
+            "python_full_version": f"3.12.{patch}",
+            "python_version": "3.12",
+            "sys_platform": sys_platform,
+            "platform_system": platform_system,
+            "platform_machine": machine,
+        }
+        for patch in range(40)
+        for sys_platform, platform_system, machine in platforms
+    ]
     lock = tomllib.loads((Path(__file__).parent.parent / "uv.lock").read_text())
     chosen = [
         p["version"]
@@ -268,7 +286,7 @@ def test_the_lock_gives_the_flake_python_pillow_13_or_newer() -> None:
         if p["name"] == "pillow"
         and (
             not p.get("resolution-markers")
-            or any(Marker(m).evaluate(env) for m in p["resolution-markers"])
+            or any(Marker(m).evaluate(env) for m in p["resolution-markers"] for env in envs)
         )
     ]
     assert chosen, "uv.lock selects no pillow for python 3.12"
