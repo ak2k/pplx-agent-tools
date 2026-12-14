@@ -234,10 +234,7 @@
                 let
                   ps = (mkPythonSet sys).pythonSet;
                 in
-                if ps ? pillow && ps.fastembed.passthru.dependencies ? pillow then
-                  ps.pillow.version
-                else
-                  "absent";
+                if ps ? pillow && ps.fastembed.passthru.dependencies ? pillow then ps.pillow.version else "absent";
               below = lib.filterAttrs (_: v: v == "absent" || lib.versionOlder v "13") (
                 lib.genAttrs systems resolved
               );
