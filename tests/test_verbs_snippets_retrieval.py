@@ -252,11 +252,13 @@ def test_the_lock_gives_the_flake_python_pillow_13_or_newer() -> None:
     The flake builds on python 3.12, so every pillow the lock selects for 3.12
     must be 13 or newer; 3.10, which pillow 13 dropped, may keep 12.x.
     """
-    import tomllib
     from pathlib import Path
 
     from packaging.markers import Marker
     from packaging.version import Version
+
+    # tomllib is stdlib from python 3.11; requires-python still admits 3.10.
+    tomllib = pytest.importorskip("tomllib")
 
     env = {"python_full_version": "3.12.0", "python_version": "3.12"}
     lock = tomllib.loads((Path(__file__).parent.parent / "uv.lock").read_text())
