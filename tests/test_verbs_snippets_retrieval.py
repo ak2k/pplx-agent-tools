@@ -244,3 +244,30 @@ def test_build_index_refuses_sqlite_below_3_38(monkeypatch: pytest.MonkeyPatch) 
     message = str(excinfo.value)
     assert "3.38" in message
     assert "3.37.2" in message
+
+
+def test_the_lock_gives_the_flake_python_pillow_13_or_newer() -> None:
+    """fastembed pulls in pillow, and pillow 12.2.0 carries several 9.8 CVEs.
+
+    The flake builds on python 3.12, so every pillow the lock selects for 3.12
+    must be 13 or newer; 3.10, which pillow 13 dropped, may keep 12.x.
+    """
+    import tomllib
+    from pathlib import Path
+
+    from packaging.markers import Marker
+    from packaging.version import Version
+
+    env = {"python_full_version": "3.12.0", "python_version": "3.12"}
+    lock = tomllib.loads((Path(__file__).parent.parent / "uv.lock").read_text())
+    chosen = [
+        p["version"]
+        for p in lock["package"]
+        if p["name"] == "pillow"
+        and (
+            not p.get("resolution-markers")
+            or any(Marker(m).evaluate(env) for m in p["resolution-markers"])
+        )
+    ]
+    assert chosen, "uv.lock selects no pillow for python 3.12"
+    assert all(Version(v) >= Version("13") for v in chosen), chosen
