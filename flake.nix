@@ -223,6 +223,32 @@
             touch $out
           '';
 
+          # fastembed pulls in pillow, and pillow 12 carries several 9.8 CVEs. Read
+          # the version the pinned resolver gives fastembed on every declared
+          # system, not only the one CI builds.
+          pillow-floor =
+            let
+              inherit (nixpkgs) lib;
+              resolved =
+                sys:
+                let
+                  ps = (mkPythonSet sys).pythonSet;
+                in
+                if ps ? pillow && ps.fastembed.passthru.dependencies ? pillow then ps.pillow.version else "absent";
+              below = lib.filterAttrs (_: v: v == "absent" || lib.versionOlder v "13") (
+                lib.genAttrs systems resolved
+              );
+            in
+            pkgs.runCommand "pplx-agent-tools-pillow-floor" { } (
+              if below == { } then
+                "touch $out"
+              else
+                ''
+                  echo 'fastembed gets pillow below 13 or none: ${builtins.toJSON below}' >&2
+                  exit 1
+                ''
+            );
+
           nix-fmt = pkgs.runCommand "pplx-agent-tools-nix-fmt" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
             nixfmt --check ${./flake.nix}
             touch $out
