@@ -41,6 +41,13 @@ from .jsonval import JsonValue, from_parser
 BASE_URL = "https://www.perplexity.ai"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_IMPERSONATE = "chrome"
+# Impersonation alone sends the values of a page navigation, which Cloudflare
+# can challenge on API paths. It takes all three to pass.
+_FETCH_METADATA = {
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+}
 # SSE-only read leg when no silence window is given. curl_cffi turns a streaming
 # (connect, read) timeout into a low-speed abort (< 1 B/s for connect + read
 # seconds), so this only catches total silence: heartbeat comments keep the
@@ -87,7 +94,9 @@ class Client:
         self._user_agent = user_agent
         self._user_agent_file = user_agent_file
         self._user_agent_source = user_agent_source
-        headers = {"user-agent": user_agent} if user_agent else None
+        headers = dict(_FETCH_METADATA)
+        if user_agent:
+            headers["user-agent"] = user_agent
         # curl_cffi types `impersonate` as a closed Literal union; our default
         # is "chrome" (an alias the lib accepts at runtime). Cast rather than
         # mirror an internal Literal list that drifts on every curl_cffi release.
