@@ -99,7 +99,9 @@ def test_every_request_carries_a_page_scripts_fetch_metadata(
 
     [(sent_method, sent_path, headers)] = captured
     assert (sent_method, sent_path.partition("?")[0]) == (method, path)
-    assert {name: headers.get_all(name) for name in FETCH_METADATA} == FETCH_METADATA
+    fetch_metadata = {n.lower() for n in headers if n.lower().startswith("sec-fetch-")}
+    assert {name: headers.get_all(name) for name in fetch_metadata} == FETCH_METADATA
+    assert "upgrade-insecure-requests" not in headers
     [sent_user_agent] = headers.get_all("user-agent", [])
     if user_agent:
         assert sent_user_agent == user_agent

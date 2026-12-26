@@ -42,11 +42,14 @@ BASE_URL = "https://www.perplexity.ai"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_IMPERSONATE = "chrome"
 # Impersonation alone sends the values of a page navigation, which Cloudflare
-# can challenge on API paths. It takes all three to pass.
-_FETCH_METADATA = {
+# can challenge on API paths. It takes all three to pass. None drops a header that
+# only a navigation sends.
+_FETCH_METADATA: dict[str, str | None] = {
     "sec-fetch-dest": "empty",
     "sec-fetch-mode": "cors",
     "sec-fetch-site": "same-origin",
+    "sec-fetch-user": None,
+    "upgrade-insecure-requests": None,
 }
 # SSE-only read leg when no silence window is given. curl_cffi turns a streaming
 # (connect, read) timeout into a low-speed abort (< 1 B/s for connect + read
