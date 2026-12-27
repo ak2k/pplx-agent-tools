@@ -395,7 +395,7 @@ def test_4096_front_inserts_on_2_pow_20_array_stop_before_first_crossing_op() ->
     n = 2**20
     arr: list[JsonValue] = [0] * n
     doc: JsonValue = {"a": arr}
-    budget = Budget(Limits())
+    budget = Budget(Limits(work_per_frame=MIB))
     budget.total_weight = w = weight(doc)
     result = apply_ops(doc, w, _adds_at_front(4096), budget)
     # The first op alone is charged 2 + 2**20 > 2**20.
@@ -409,7 +409,7 @@ def test_front_inserts_stop_exactly_at_the_crossing_op() -> None:
     n = 1000
     arr: list[JsonValue] = [0] * n
     doc: JsonValue = {"a": arr}
-    budget = Budget(Limits())
+    budget = Budget(Limits(work_per_frame=MIB))
     budget.total_weight = w = weight(doc)
     ops = _adds_at_front(4096)
     rec = Recorder(doc, ops, budget)
@@ -486,7 +486,7 @@ def test_copies_of_long_text_stop_at_work_cap_in_bounded_time(value: JsonValue) 
     """Measuring a copy source reads all its text; that is charged by length,
     so a frame of copies stops at the work cap within the CPU the cap buys."""
     doc: JsonValue = {"s": value}
-    budget = Budget(Limits())
+    budget = Budget(Limits(work_per_frame=MIB))
     budget.total_weight = w = weight(doc)
     ops = _parse_all([{"op": "copy", "from": "/s", "path": "/t"}] * 4096)
     first = ref_charge(doc, ops[0])
@@ -536,12 +536,49 @@ def test_ops_per_frame_cap_applies_nothing() -> None:
     assert doc == {"a": []}
 
 
+@pytest.mark.parametrize("over", [0, 1])
+def test_a_frame_of_65536_ops_applies_and_one_more_does_not(over: int) -> None:
+    doc: JsonValue = {"a": 0}
+    budget = Budget(Limits())
+    budget.total_weight = w = weight(doc)
+    ops = _parse_all([{"op": "replace", "path": "/a", "value": 1}] * (65_536 + over))
+    result = apply_ops(doc, w, ops, budget)
+    if over:
+        assert result == CapExceeded("ops_per_frame", 65_536, 65_537, 0, w)
+        assert doc == {"a": 0}
+    else:
+        assert isinstance(result, Applied), result
+        assert result.doc == {"a": 1}
+
+
+@pytest.mark.parametrize("over", [0, 1])
+def test_a_frame_of_16_mib_of_work_applies_and_one_unit_more_does_not(over: int) -> None:
+    n = 2**20
+    arr: list[JsonValue] = [0] * n
+    doc: JsonValue = {"a": arr}
+    budget = Budget(Limits())
+    budget.total_weight = w = weight(doc)
+    front = 15
+    # Each insert costs two pointer segments, the shifts and one node copied.
+    spent = sum(3 + n + i for i in range(front))
+    last = n + front - (2**24 - spent - 3 + over)
+    raws = [{"op": "add", "path": "/a/0", "value": 1}] * front
+    ops = _parse_all([*raws, {"op": "add", "path": f"/a/{last}", "value": 1}])
+    result = apply_ops(doc, w, ops, budget)
+    if over:
+        assert isinstance(result, CapExceeded), result
+        assert (result.cap, result.limit, result.index) == ("work_per_frame", 2**24, front)
+    else:
+        assert isinstance(result, Applied), result
+        assert budget.frame_work == 2**24
+
+
 @pytest.mark.slow
 def test_frame_at_work_cap_in_node_visits_takes_bounded_cpu() -> None:
     # replace /a: 1 segment + (K + 1) nodes measured + 1 compare step + 1 node copied.
     k = MIB - 4
     doc: Any = {"a": [0] * k}
-    budget = Budget(Limits())
+    budget = Budget(Limits(work_per_frame=MIB))
     budget.total_weight = w = weight(doc)
     ops = _parse_all([{"op": "replace", "path": "/a", "value": 0}])
     with untraced():

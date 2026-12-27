@@ -215,8 +215,8 @@ def _value_op(op: str, path: Pointer, m: Measured) -> PatchOp:
 class Limits:
     field_weight: int = 16 * MIB
     total_weight: int = 24 * MIB
-    ops_per_frame: int = 4096
-    work_per_frame: int = 1 * MIB
+    ops_per_frame: int = 1 << 16
+    work_per_frame: int = 16 * MIB
     # The run cap is run_work_factor times the bytes received, plus run_work_base.
     run_work_factor: int = 8
     run_work_base: int = 16 * MIB

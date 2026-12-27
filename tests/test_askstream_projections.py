@@ -77,21 +77,56 @@ def test_two_workflow_text_items_read_the_last_and_flag_one_ambiguity() -> None:
     assert drift == (WORKFLOW_ITEMS,)
 
 
-def test_research_reads_ask_text_only_with_no_ambiguity() -> None:
+def test_research_reads_ask_text_or_answer_item_with_no_ambiguity() -> None:
     summaries = workflow_text((["step one"], None), (["step two"], None))
     view = View(ask_text=ask_text(["Cover"]), workflow=summaries)
-    assert answer(view, "ask_text_only") == (Answer(AskTextPath(), "Cover", None), ())
+    assert answer(view, "ask_text_or_answer_item") == (Answer(AskTextPath(), "Cover", None), ())
 
 
 def test_research_before_its_first_ask_text_chunk_has_no_answer() -> None:
     """Research's step summaries arrive long before `ask_text`; they are
     never its answer."""
     view = View(ask_text=ask_text([]), workflow=workflow_text((["summary"], None)))
-    assert answer(view, "ask_text_only") == (Answer(NoAnswer(), "", None), ())
+    assert answer(view, "ask_text_or_answer_item") == (Answer(NoAnswer(), "", None), ())
+
+
+def test_research_reads_the_workflow_item_marked_as_the_answer() -> None:
+    steps = [
+        *workflow_text((["summary"], None))["steps"],
+        *workflow_text((["An", "swer"], None), variant="answer")["steps"],
+        *workflow_text((["later summary"], None))["steps"],
+    ]
+    view = View(ask_text=ask_text([]), workflow={"steps": steps})
+    assert answer(view, "ask_text_or_answer_item") == (Answer(WorkflowPath(), "Answer", None), ())
+
+
+def test_research_reads_a_mark_the_item_itself_carries() -> None:
+    doc = workflow_text((["Answer"], "Answer"))
+    doc["steps"][0]["items"][0]["variant"] = "answer"
+    ans, _ = answer(View(workflow=doc), "ask_text_or_answer_item")
+    assert ans == Answer(WorkflowPath(), "Answer", "Answer")
+
+
+@pytest.mark.parametrize("variant", ["plan", "clarifying_question", "status", ""])
+def test_research_never_reads_a_workflow_item_marked_as_something_else(variant: str) -> None:
+    doc = workflow_text((["not the answer"], "not the answer"), variant=variant)
+    doc["steps"][0]["items"][0]["variant"] = "answer" if variant else None
+    assert answer(View(workflow=doc), "ask_text_or_answer_item") == (
+        Answer(NoAnswer(), "", None),
+        (),
+    )
+
+
+def test_research_appends_the_report_to_an_answer_item() -> None:
+    view = View(
+        workflow=workflow_text((["Cover"], "Cover"), variant="answer"),
+        unified_assets=report("Body"),
+    )
+    assert research_answer(view, True) == AnswerText("Cover\n\nBody", True)
 
 
 def test_empty_view_has_no_answer() -> None:
-    for paths in ("ask_text_or_workflow", "ask_text_only"):
+    for paths in ("ask_text_or_workflow", "ask_text_or_answer_item"):
         assert answer(View(), paths)[0].source == NoAnswer()
 
 

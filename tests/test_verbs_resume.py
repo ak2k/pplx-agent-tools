@@ -384,6 +384,14 @@ def test_a_thread_gone_on_the_in_call_reconnect_with_nothing_read_says_re_run(
     assert "thread was kept" not in capsys.readouterr().err
 
 
+def test_a_run_answered_in_a_workflow_item_names_the_query_of_its_frames() -> None:
+    """Such a run sends no `text`, whose first step otherwise echoes the query."""
+    terminal = fixture_items("research-answer-item")[-1]["data"]
+    result, _ = resume(_Reconnect([terminal]), UUID, store=ThreadStore())
+    assert result.answer.startswith("Fold the dough **four times**")
+    assert result.query == "How many folds suit a plum loaf?"
+
+
 def test_resume_renders_as_its_own_verb_and_names_the_query() -> None:
     result, _ = resume(_Reconnect([_completed(WEATHER)]), UUID, store=ThreadStore())
     doc = render_resume_json(result)

@@ -204,6 +204,13 @@ def resume(
     handle = ThreadHandle(store, record=record)
     where = RECONNECT_PATH + thread_ref(backend_uuid)
     command = resume_command(backend_uuid, store.profile)
+    asked: list[str] = []
+
+    def note_query(data: dict[str, object]) -> None:
+        query = data.get("query_str")
+        if not asked and isinstance(query, str) and query:
+            asked.append(query)
+
     held = HeldThread(client, state, handle, command=command, keep_thread=keep_thread)
     try:
         run = research_stream(
@@ -220,6 +227,7 @@ def resume(
             stall_seconds=stall_seconds,
             progress=progress,
             state=state,
+            on_data=note_query,
             handle=handle,
         )
         if (
@@ -244,7 +252,7 @@ def resume(
             handle,
             label="resume",
             endpoint=where,
-            query=_initial_query(run.consumer.text) or prompt or "",
+            query=_initial_query(run.consumer.text) or (asked[0] if asked else prompt) or "",
             mode=mode,
             requested_model=None if model == _COUNCIL_MODEL else model,
             timeout=timeout,

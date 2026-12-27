@@ -10,9 +10,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from pplx_agent_tools.cli_research import _finalize
 from pplx_agent_tools.errors import (
     EXIT_GENERIC,
     EXIT_NETWORK,
+    EXIT_OK,
+    EXIT_PARTIAL,
     NetworkError,
     SchemaError,
     StreamDeadlineError,
@@ -29,6 +32,7 @@ from pplx_agent_tools.verbs.research import (
     research,
 )
 
+from ._askframes import md, web, workflow_text
 from ._doubles import BU, CTX, FakeTime, _TestClientBase
 
 
@@ -591,6 +595,128 @@ def test_research_flags_content_shortfall_when_final_snapshot_shrinks() -> None:
     assert result.content_shortfall is True
     assert result.answer == "tiny"  # the newest snapshot is still what we return
     assert result.warnings and "truncated" in result.warnings[0]
+
+
+def _no_answer_events(status: str, *, sources: bool = True, item: str = "") -> list[dict[str, Any]]:
+    """A run whose frames hold sources and unmarked workflow text at most."""
+    blocks: list[dict[str, Any]] = [
+        {"intended_usage": "workflow_root", "workflow_block": workflow_text(([item], item))}
+    ]
+    if sources:
+        blocks.append(web("https://a.example"))
+    ids = {"backend_uuid": BU, "read_write_token": "RW"}
+    return [{"data": {**ids, "status": status, "blocks": blocks}}]
+
+
+def test_research_completed_with_sources_and_no_answer_is_flagged_short() -> None:
+    result = research(_FakeClient(_no_answer_events("COMPLETED")), "q")
+    assert (result.answer, len(result.sources)) == ("", 1)
+    assert result.stream_complete is True
+    assert result.content_shortfall is True
+    assert result.warnings == ["the run completed but sent no answer pplx could read"]
+
+
+def test_research_no_answer_names_the_unmarked_text_it_did_not_print() -> None:
+    result = research(_FakeClient(_no_answer_events("COMPLETED", item="step summary")), "q")
+    assert result.answer == ""
+    assert "step summary" not in " ".join(result.warnings)
+    assert result.warnings == [
+        "the run completed but sent no answer pplx could read; "
+        "it held workflow text not marked as the answer"
+    ]
+
+
+def test_research_cut_with_sources_and_no_answer_says_so() -> None:
+    result = research(_FakeClient(_no_answer_events("PENDING")), "q")
+    assert result.stream_complete is False
+    assert result.content_shortfall is True
+    assert "the stream ended before an answer arrived" in result.warnings
+
+
+def test_research_keeps_streamed_sources_when_the_text_has_none() -> None:
+    (event,) = _no_answer_events("COMPLETED")
+    event["data"]["text"] = json.dumps([{"step_type": "INITIAL_QUERY", "content": {"query": "q"}}])
+    result = research(_FakeClient([event]), "q")
+    assert (result.answer, [s.url for s in result.sources]) == ("", ["https://a.example"])
+    assert _finalize(result) == EXIT_PARTIAL
+
+
+def test_research_completed_with_neither_answer_nor_sources_raises() -> None:
+    steps = json.dumps([{"step_type": "INITIAL_QUERY", "content": {"query": "q"}}])
+    with pytest.raises(SchemaError, match="closed with no content"):
+        research(_FakeClient([{"data": {"status": "COMPLETED", "text": steps}}]), "q")
+    events = _no_answer_events("COMPLETED", sources=False, item="step summary")
+    with pytest.raises(SchemaError, match="not marked as the answer") as caught:
+        research(_FakeClient(events), "q")
+    assert exit_code(caught.value) not in (0, EXIT_PARTIAL)
+
+
+_QUESTION = "Which widget do you mean?"
+_ASKED = json.dumps(
+    [
+        {"step_type": "INITIAL_QUERY", "content": {"query": "q"}},
+        {
+            "step_type": "RESEARCH_CLARIFYING_QUESTIONS",
+            "content": {"questions": [{"question_text": _QUESTION}]},
+        },
+    ]
+)
+
+
+def _answers(*items: str) -> dict[str, Any]:
+    """A workflow block with one item marked as the answer per text."""
+    doc = workflow_text(*(([i], i) for i in items), variant="answer")
+    return {"intended_usage": "workflow_root", "workflow_block": doc}
+
+
+def _completed_run(*blocks: dict[str, Any], **extra: Any) -> _FakeClient:
+    ids = {"backend_uuid": BU, "read_write_token": "RW"}
+    data = {**ids, "status": "COMPLETED", "blocks": [web("https://a.example"), *blocks], **extra}
+    return _FakeClient([{"data": data}])
+
+
+def test_research_never_returns_a_clarifying_question_as_the_answer() -> None:
+    result = research(_completed_run(md([_QUESTION], 0), text=_ASKED), "q")
+    assert (result.answer, result.content_shortfall) == ("", True)
+    assert result.clarifying_questions == [_QUESTION]
+
+
+@pytest.mark.parametrize("extra", [{"text": _ASKED}, {}], ids=["text", "no-text"])
+def test_research_returns_the_marked_answer_beside_a_clarifying_question(
+    extra: dict[str, Any],
+) -> None:
+    result = research(_completed_run(md([_QUESTION], 0), _answers("The answer."), **extra), "q")
+    assert (result.answer, result.content_shortfall) == ("The answer.", False)
+
+
+_FINAL = json.dumps(
+    [{"step_type": "FINAL", "content": {"answer": json.dumps({"answer": "From text [1]."})}}]
+)
+
+
+@pytest.mark.parametrize(
+    ("blocks", "extra", "answer", "dropped"),
+    [
+        ([_answers("First.", "Second.")], {}, "Second.", "6 chars"),
+        ([_answers("First.", "  ")], {}, "First.", None),
+        ([md(["Cover."], 0), _answers("Item.")], {}, "Item.", "6 chars"),
+        ([md(["Item."], 0), _answers("Item.")], {}, "Item.", None),
+        ([_answers("Item.")], {"text": _FINAL}, "From text [1].", "5 chars"),
+        ([_answers("From text [2].")], {"text": _FINAL}, "From text [1].", None),
+        ([md(["Cover."], 0)], {"text": _FINAL}, "From text [1].", None),
+        ([md([_QUESTION], 0), _answers("Item.")], {"text": _ASKED}, "Item.", None),
+    ],
+)
+def test_research_warns_of_an_answer_it_does_not_return(
+    blocks: list[dict[str, Any]], extra: dict[str, Any], answer: str, dropped: str | None
+) -> None:
+    result = research(_completed_run(*blocks, **extra), "q")
+    assert result.answer == answer
+    assert _finalize(result) == EXIT_OK
+    warning = f"the run sent another answer ({dropped}) that is not in this one"
+    assert [w for w in result.warnings if "clarifying questions" not in w] == (
+        [warning] if dropped else []
+    )
 
 
 def test_research_no_shortfall_when_snapshots_grow() -> None:

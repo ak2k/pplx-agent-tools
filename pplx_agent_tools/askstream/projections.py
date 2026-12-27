@@ -30,13 +30,15 @@ READS: Mapping[ReadKey, FieldKey] = MappingProxyType(
 )
 READ_FIELDS: frozenset[FieldKey] = frozenset(READS.values())
 
-# Which answer paths a verb's projection reads; research's workflow text items
-# are step summaries, never its answer.
-AnswerPaths = Literal["ask_text_or_workflow", "ask_text_only"]
+# Which answer paths a verb's projection reads. Research's workflow also holds
+# step summaries, so it reads only the text items marked as the answer, and only
+# those (`answer_item`) when `ask_text` may hold a clarifying question.
+AnswerPaths = Literal["ask_text_or_workflow", "ask_text_or_answer_item", "answer_item"]
 
 CITATIONS_NOT_FINAL = "the answer's citation numbers may not match `sources`"
 
 WORKFLOW_TEXT = "WORKFLOW_ITEM_TEXT"
+ANSWER_VARIANT = "answer"
 
 
 class TrackedView(Protocol):
@@ -121,31 +123,45 @@ def _ask_text(view: TrackedView) -> Answer:
     return Answer(AskTextPath(), _join(doc.get("chunks")), _text(doc.get("answer")))
 
 
-def _workflow_items(view: TrackedView) -> list[Answer]:
+def _workflow_items(view: TrackedView, *, marked: bool) -> list[Answer]:
+    """The workflow's text items in order; with `marked`, only those with
+    text that the server marks as the answer."""
     out: list[Answer] = []
     for step in _list(_obj(view.get("workflow")).get("steps")):
         for item in _list(_obj(step).get("items")):
             it = _obj(item)
             if it.get("type") == WORKFLOW_TEXT:
                 tp = _obj(_obj(it.get("payload")).get("text_payload"))
-                out.append(Answer(WorkflowPath(), _join(tp.get("chunks")), _text(tp.get("text"))))
+                if marked and tp.get("variant", it.get("variant")) != ANSWER_VARIANT:
+                    continue
+                found = Answer(WorkflowPath(), _join(tp.get("chunks")), _text(tp.get("text")))
+                if not marked or answer_text(found, True).text:
+                    out.append(found)
     return out
+
+
+def holds_unmarked_text(view: TrackedView) -> bool:
+    """Whether the workflow holds text the server does not mark as the answer."""
+    texts = [answer_text(i, True).text for i in _workflow_items(view, marked=False)]
+    return sum(map(bool, texts)) > len(_workflow_items(view, marked=True))
 
 
 def answer(view: TrackedView, paths: AnswerPaths) -> tuple[Answer, tuple[Drift, ...]]:
     """The run's answer from the one source `paths` allows.
 
-    `ask_text` wins whenever it has text. Research (`ask_text_only`) never
-    reads workflow text items: there they are per-step finding summaries."""
-    at = _ask_text(view)
-    if paths == "ask_text_only":
-        return (at if _has_text(at) else NO_ANSWER), ()
-    items = _workflow_items(view)
+    `ask_text` wins over unmarked workflow text. Research reads a workflow
+    text item only when the server marks it as the answer, since the others
+    are per-step finding summaries, and a marked one wins over `ask_text`,
+    which can hold a clarifying question."""
+    at = NO_ANSWER if paths == "answer_item" else _ask_text(view)
+    marked = paths != "ask_text_or_workflow"
+    items = _workflow_items(view, marked=marked)
     drift: list[Drift] = []
     if _has_text(at):
         if any(_has_text(i) for i in items):
             drift.append(Drift("projection_ambiguous", name_of("answer:both_paths")))
-        return at, tuple(drift)
+        if not (marked and items and _has_text(items[-1])):
+            return at, tuple(drift)
     if not items or not _has_text(items[-1]):
         return NO_ANSWER, ()
     if len(items) > 1:
@@ -231,19 +247,33 @@ def report_body(view: TrackedView) -> str:
     return "\n\n".join(report_parts(view))
 
 
-def research_answer(view: TrackedView, completed: bool) -> AnswerText:
+def research_answer(
+    view: TrackedView, completed: bool, paths: AnswerPaths = "ask_text_or_answer_item"
+) -> AnswerText:
     """A research result built from the projections, for a run whose
-    terminal frame carried no `text` or never arrived.
+    terminal frame carried no `text`, or one without an answer, or never
+    arrived.
 
     The cover note comes from `answer_text`; the report body is appended
     unless the cover already quotes it, as the verb joins a decoded `text`.
     A body read before the terminal frame is not final either."""
-    ans, _ = answer(view, "ask_text_only")
+    ans, _ = answer(view, paths)
     cover = answer_text(ans, completed)
     parts = report_parts(view)
     kept = [p for p in parts if p not in cover.text]
     text = "\n\n".join(([cover.text] if cover.text else []) + kept).strip()
     return AnswerText(text, cover.citations_final and (completed or not parts))
+
+
+def other_answers(
+    view: TrackedView, shown: str, completed: bool, *, ask_text: bool
+) -> tuple[str, ...]:
+    """The text of each answer the run holds that `shown` leaves out: a marked
+    workflow item, or with `ask_text` that field. A copy that differs only in
+    its citation numbers is not another answer."""
+    held = _workflow_items(view, marked=True) + ([_ask_text(view)] if ask_text else [])
+    texts = (answer_text(a, completed).text for a in held)
+    return tuple(t for t in texts if _mask_citations(t) not in _mask_citations(shown))
 
 
 _MARKER = re.compile(r"\[\s*\d+(?:\s*[,\-\u2013]\s*\d+)*\s*\]")
