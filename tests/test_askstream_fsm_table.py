@@ -964,7 +964,7 @@ def test_verb_policies() -> None:
         At(3600.0),
         StallAfter(240.0),
         AtCompleted(),
-        "ask_text_only",
+        "ask_text_or_answer_item",
     )
     for p in (ask, fetch, research):
         assert (p.silence_s, p.open_s, p.grace_s, p.rate_limit_attempts, p.min_useful_s) == (
@@ -1012,7 +1012,7 @@ def test_policy_unbounded_skips_the_stall_check() -> None:
             deadline=Unbounded(),
             stall=StallAfter(1e6),
             completion=SETTLE_,
-            answer_paths="ask_text_only",
+            answer_paths="ask_text_or_answer_item",
         ),
         Policy,
     )

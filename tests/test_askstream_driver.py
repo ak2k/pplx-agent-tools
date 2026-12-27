@@ -111,7 +111,7 @@ def drive(
         policy,
         client,
         client.open_initial,
-        store if store is not None else BlockStore("ask_text_only", policy.limits),
+        store if store is not None else BlockStore("ask_text_or_answer_item", policy.limits),
         label="pplx research",
         on_frame=on_frame,
         progress=progress,
@@ -319,7 +319,7 @@ def test_oversized_event_rejects() -> None:
 def test_store_cap_rejects() -> None:
     client = FakeClient(FakeClock(), initials=[paced(fixture_items("p1-A"))])
     policy = research_policy()
-    store = BlockStore("ask_text_only", Limits(field_weight=64, total_weight=64))
+    store = BlockStore("ask_text_or_answer_item", Limits(field_weight=64, total_weight=64))
     _, done = drive(client, policy, store=store)
     assert isinstance(done.outcome, Rejected)
     assert type(done.outcome.error) is ResourceLimitError
@@ -392,7 +392,7 @@ def _then_heartbeats(clock: FakeClock, items: list[Item]) -> Iterator[tuple[floa
 def _p3_held() -> tuple[float, dict[str, Any]]:
     """When the last P3_INITIAL frame the store counts as progress arrives,
     and the data of a reconnect snapshot restating all the store then holds."""
-    store = BlockStore("ask_text_only", research_policy().limits, expect_text=True)
+    store = BlockStore("ask_text_or_answer_item", research_policy().limits, expect_text=True)
     last = 0.0
     for i, item in enumerate(P3_INITIAL):
         frame, _ = decode_parsed(item["event"], item["data"])
@@ -484,7 +484,7 @@ def test_interrupt_during_a_backoff_leaves_the_live_state() -> None:
         research_policy(),
         client,
         client.open_initial,
-        BlockStore("ask_text_only", Limits()),
+        BlockStore("ask_text_or_answer_item", Limits()),
         label="pplx research",
         clock=client.clock,
         sleep=interrupted,

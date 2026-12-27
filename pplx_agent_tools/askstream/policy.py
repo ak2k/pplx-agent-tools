@@ -256,7 +256,7 @@ def stall_of(seconds: float | None) -> Stall:
 _DEFAULTS: dict[Verb, tuple[Deadline, Stall, Completion, AnswerPaths]] = {
     "ask": (At(540.0), StallAfter(480.0), SettleAfterText(15.0), "ask_text_or_workflow"),
     "fetch": (At(540.0), StallAfter(480.0), AtTextComplete(), "ask_text_or_workflow"),
-    "research": (At(3600.0), StallAfter(240.0), AtCompleted(), "ask_text_only"),
+    "research": (At(3600.0), StallAfter(240.0), AtCompleted(), "ask_text_or_answer_item"),
 }
 
 

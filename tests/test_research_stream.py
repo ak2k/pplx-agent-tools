@@ -129,6 +129,48 @@ def test_replay_p3_drop_then_reconnect_answers_with_the_reconnect_terminal_text(
 # --- the answer from the projections -----------------------------------------------------------
 
 
+def _answer_item(items: list[Item]) -> str:
+    """The answer item's text on the terminal frame."""
+    workflow = next(
+        b["workflow_block"] for b in items[-1]["data"]["blocks"] if "workflow_block" in b
+    )
+    return workflow["steps"][-1]["items"][0]["payload"]["text_payload"]["text"]
+
+
+def test_a_run_answered_in_a_workflow_item_returns_that_text() -> None:
+    items = fixture_items("research-answer-item")
+    client = FakeClient(FakeClock(), initials=[paced(items)])
+    run = run_research(client)
+    assert run.answer == _answer_item(items).strip()
+    assert run.answer.startswith("Fold the dough **four times**")
+    assert run.sources == _sources(run)
+    assert run.sources
+    assert run.state.saw_completed
+    assert (run.warnings, run.unread) == ([], [])
+    assert run.driver.drift == Counter()
+    assert (client.terminated, client.deleted) == ([], DELETED)
+
+
+def test_a_run_cut_inside_its_answer_item_returns_the_streamed_part() -> None:
+    items = fixture_items("research-answer-item")
+    cut = [*paced(items[:-3]), (150.0, StreamDeadlineError("deadline"))]
+    run = run_research(FakeClient(FakeClock(), initials=[cut]), timeout=150.0)
+    assert run.answer
+    assert _answer_item(items).startswith(run.answer)
+    assert run.answer != _answer_item(items).strip()
+    assert not run.state.saw_completed
+    assert run.warnings == [CITATIONS_NOT_FINAL]
+
+
+def test_a_terminal_text_without_an_answer_yields_to_the_answer_item() -> None:
+    items = fixture_items("research-answer-item")
+    steps = json.dumps([{"step_type": "INITIAL_QUERY", "content": {"query": "q"}}])
+    last = message({**items[-1]["data"], "text": steps})
+    run = run_research(FakeClient(FakeClock(), initials=[paced([*items[:-1], last])]))
+    assert run.answer == _answer_item(items).strip()
+    assert run.sources == _sources(run)
+
+
 def test_a_deadline_cut_before_the_terminal_frame_answers_from_the_projections() -> None:
     items = fixture_items("p1-A")[:-1]
     client = FakeClient(
@@ -355,7 +397,7 @@ def test_a_partial_whose_answer_got_shorter_is_flagged_short(
 
 
 def _report_store(*frames: AskFrame) -> tuple[BlockStore, Counter[Drift]]:
-    store = BlockStore("ask_text_only", Limits())
+    store = BlockStore("ask_text_or_answer_item", Limits())
     drift: Counter[Drift] = Counter()
     first = frame(diff("unified_assets", "unified_assets_block", replace("", report("Body"))))
     for f in (first, *frames):
@@ -551,6 +593,22 @@ def test_a_cap_on_the_first_frame_that_names_the_thread_goes_through_the_cleanup
     assert (client.terminated, client.deleted) == (STOPPED, DELETED if stopped else [])
     record = store.load(FIXTURE_UUID)
     assert (record.status if record is not None else None) == (None if stopped else "kept")
+
+
+def test_a_frame_of_thousands_of_ops_is_read_whole() -> None:
+    """A long run sends frames of more than 4096 ops."""
+    items = fixture_items("research-answer-item")
+    n = 8192
+    chunks = [add(f"/steps/2/items/0/payload/text_payload/chunks/{i}", "x") for i in range(5, n)]
+    big = message(
+        {
+            **items[-3]["data"],
+            "blocks": [diff("workflow_root", "workflow_block", *chunks)],
+        }
+    )
+    cut = [*paced([*items[:-2], big]), (150.0, StreamDeadlineError("deadline"))]
+    run = run_research(FakeClient(FakeClock(), initials=[cut]), timeout=150.0)
+    assert run.answer.endswith("x" * (n - 5))
 
 
 def _auth_refused_before_first_content(trigger: str) -> FakeClient:
