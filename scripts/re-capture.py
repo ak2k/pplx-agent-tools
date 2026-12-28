@@ -21,7 +21,7 @@ import argparse
 import asyncio
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from playwright.async_api import Request, Response, async_playwright
@@ -61,7 +61,7 @@ async def main(query: str, search_type: str, headed: bool, outdir: Path) -> int:
         file=sys.stderr,
     )
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     label = f"{search_type}-{query.replace(' ', '_')[:30]}-{ts}"
     capture_dir = outdir / "search-web"
     capture_dir.mkdir(parents=True, exist_ok=True)

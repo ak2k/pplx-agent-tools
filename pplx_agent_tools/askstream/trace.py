@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, replace
-from typing import Literal, TypeAlias, final
-
-from typing_extensions import assert_never
+from typing import Literal, TypeAlias, assert_never, final
 
 from pplx_agent_tools.askstream.blocks import Change
 from pplx_agent_tools.askstream.frames import Stage

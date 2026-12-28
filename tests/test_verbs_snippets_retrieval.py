@@ -11,8 +11,11 @@ The pure-helper coverage (split, escape, blob roundtrip) lives in
 from __future__ import annotations
 
 import sqlite3
+import tomllib
+from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from pplx_agent_tools.errors import SchemaError
 from pplx_agent_tools.verbs.snippets import (
@@ -244,3 +247,11 @@ def test_build_index_refuses_sqlite_below_3_38(monkeypatch: pytest.MonkeyPatch) 
     message = str(excinfo.value)
     assert "3.38" in message
     assert "3.37.2" in message
+
+
+def test_every_pillow_in_the_lock_is_13_or_newer() -> None:
+    """fastembed pulls in pillow, and pillow 12 carries several 9.8 CVEs."""
+    lock = tomllib.loads((Path(__file__).parent.parent / "uv.lock").read_text())
+    versions = [p["version"] for p in lock["package"] if p["name"] == "pillow"]
+    assert versions, "uv.lock holds no pillow"
+    assert all(Version(v) >= Version("13") for v in versions), versions

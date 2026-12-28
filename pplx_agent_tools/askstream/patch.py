@@ -44,9 +44,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypeAlias, cast, final
-
-from typing_extensions import assert_never
+from typing import Literal, Protocol, TypeAlias, assert_never, cast, final
 
 from pplx_agent_tools.askstream.jsonval import (
     LIST_OVERHEAD,

@@ -8,14 +8,13 @@ dynamic = ["version"]
 description = "Agent toolkit for Perplexity, backed by your Pro subscription's web session cookies"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "ak2k" }]
 classifiers = [
     "Development Status :: 1 - Planning",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -34,7 +33,6 @@ dependencies = [
     "trafilatura>=1.12",
     "fastembed>=0.4",
     "sqlite-vec>=0.1.6",
-    "typing_extensions>=4.1",
 ]
 
 [project.optional-dependencies]
@@ -74,9 +72,15 @@ source = "vcs"
 fallback-version = "0.0.0+unknown"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 extend-exclude = ["re-fixtures", "scripts/_inspect_hits.py"]
+
+# These standalone scripts declare support for Python 3.10 in their own headers.
+[tool.ruff.per-file-target-version]
+"scripts/enumerate-endpoints.py" = "py310"
+"scripts/re-capture-cdp.py" = "py310"
+"scripts/re-sanitize-fetch-fixture.py" = "py310"
 
 [tool.ruff.lint]
 select = [
@@ -161,7 +165,7 @@ precision = 2
 # the checked surface changes.
 include = ["pplx_agent_tools", "tests"]
 exclude = ["re-fixtures", "**/__pycache__"]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 typeCheckingMode = "standard"
 # This rule stands in for the excluded CodeQL query py/uninitialized-local-variable (see
 # codeql-config.yml). Pinned explicitly so a future default change can't weaken it.

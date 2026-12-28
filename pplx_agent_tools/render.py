@@ -19,9 +19,7 @@ in CLAUDE.md for the full file-edit list.
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
-from typing_extensions import assert_never
+from typing import Any, Literal, assert_never
 
 from . import __version__
 from .askstream import outcome as stream_end

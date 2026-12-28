@@ -34,9 +34,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from http.cookiejar import Cookie
 from pathlib import Path
-from typing import NamedTuple, cast
-
-from typing_extensions import assert_never
+from typing import NamedTuple, assert_never, cast
 
 from .errors import AuthError
 

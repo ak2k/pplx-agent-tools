@@ -15,7 +15,7 @@ import json
 import os
 import sys
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +117,7 @@ def _replayed(path: Path) -> tuple[str, list[str]]:
 
 
 def _save(status: str = "kept", *, token: str | None = TOKEN, age: float = 1.0, **kw: Any) -> None:
-    started = datetime.now(timezone.utc) - timedelta(hours=age)
+    started = datetime.now(UTC) - timedelta(hours=age)
     ThreadStore().save(
         ThreadRecord(UUID, started, status, read_write_token=token, **kw)  # type: ignore[arg-type]
     )
@@ -424,7 +424,7 @@ def test_cli_resume_last_json_returns_the_report_without_the_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     other = "00000000-0000-4000-8000-00000000abcd"
-    ThreadStore().save(ThreadRecord(other, datetime.now(timezone.utc) - timedelta(hours=3), "kept"))
+    ThreadStore().save(ThreadRecord(other, datetime.now(UTC) - timedelta(hours=3), "kept"))
     _save(age=1.0)
     client = _Reconnect([_completed(WEATHER)])
     rc, out, err = _run(monkeypatch, capsys, ["--last", "-j"], client)
@@ -670,7 +670,7 @@ def _two_killed_runs() -> None:
     for uuid, secs in ((UUID, 60), (OTHER, 59)):
         record = store.load(uuid)
         assert record is not None
-        started = datetime.now(timezone.utc) - timedelta(seconds=secs)
+        started = datetime.now(UTC) - timedelta(seconds=secs)
         store.save(
             ThreadRecord(
                 uuid,
@@ -728,7 +728,7 @@ def _live_run(uuid: str, prompt: str, *, age: timedelta) -> None:
     ThreadStore().save(
         ThreadRecord(
             uuid,
-            datetime.now(timezone.utc) - age,
+            datetime.now(UTC) - age,
             "running",
             read_write_token=TOKEN,
             prompt_sha256=hash_prompt(prompt),

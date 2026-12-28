@@ -11,7 +11,7 @@ import multiprocessing
 import os
 import stat
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -59,7 +59,7 @@ def test_default_state_home_is_dot_local_state(
 
 def test_round_trip_with_file_0600_in_dir_0700(state_home: Path) -> None:
     store = ThreadStore()
-    started = datetime(2026, 9, 26, 12, 0, 0, tzinfo=timezone.utc)
+    started = datetime(2026, 9, 26, 12, 0, 0, tzinfo=UTC)
     record = ThreadRecord(
         backend_uuid=UUID,
         started=started,
@@ -82,7 +82,7 @@ def test_a_loose_existing_directory_is_tightened(state_home: Path) -> None:
     store = ThreadStore()
     store.directory.mkdir(parents=True, mode=0o755)
     store.directory.chmod(0o755)
-    store.save(ThreadRecord(UUID, datetime.now(timezone.utc), "running"))
+    store.save(ThreadRecord(UUID, datetime.now(UTC), "running"))
     assert _mode(store.directory) == 0o700
 
 
@@ -90,7 +90,7 @@ def test_a_save_that_fails_before_the_rename_leaves_the_old_record_whole(
     state_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = ThreadStore()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     store.save(ThreadRecord(UUID, now, "running"))
 
     def no_rename(self: Path, target: Path) -> Path:
@@ -106,7 +106,7 @@ def test_a_save_that_fails_before_the_rename_leaves_the_old_record_whole(
 
 def test_unreadable_records_are_skipped(state_home: Path) -> None:
     store = ThreadStore()
-    store.save(ThreadRecord(UUID, datetime.now(timezone.utc), "running"))
+    store.save(ThreadRecord(UUID, datetime.now(UTC), "running"))
     (store.directory / "junk.json").write_text("{not json")
     (store.directory / "list.json").write_text("[]")
     (store.directory / "shape.json").write_text(json.dumps({"backend_uuid": 3}))
@@ -117,12 +117,12 @@ def _write_many(home: str, start: int, count: int) -> None:
     os.environ["XDG_STATE_HOME"] = home
     store = ThreadStore()
     for i in range(start, start + count):
-        store.save(ThreadRecord(_uuid(i), datetime.now(timezone.utc), "running"))
+        store.save(ThreadRecord(_uuid(i), datetime.now(UTC), "running"))
 
 
 def test_concurrent_threads_lose_no_record(state_home: Path) -> None:
     store = ThreadStore()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     def write(i: int) -> None:
         handle = ThreadHandle(store, prompt=f"q{i}")
@@ -155,7 +155,7 @@ def test_concurrent_processes_lose_no_record(state_home: Path) -> None:
 
 def test_records_past_25_hours_are_pruned_on_write(state_home: Path) -> None:
     store = ThreadStore()
-    now = datetime(2026, 9, 26, 12, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 26, 12, 0, 0, tzinfo=UTC)
     store.save(ThreadRecord(_uuid(1), now - timedelta(hours=25, minutes=1), "kept"), now=now)
     store.save(ThreadRecord(_uuid(2), now - timedelta(hours=24, minutes=59), "kept"), now=now)
     stale_tmp = store.directory / "x.json.abc.tmp"
@@ -169,7 +169,7 @@ def test_records_past_25_hours_are_pruned_on_write(state_home: Path) -> None:
 
 def test_last_picks_the_newest_resumable(state_home: Path) -> None:
     store = ThreadStore()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     dead_pid = _dead_pid()
     store.save(ThreadRecord(_uuid(1), now - timedelta(hours=3), "kept"))
     store.save(ThreadRecord(_uuid(2), now - timedelta(hours=2), "running", pid=dead_pid))
@@ -183,13 +183,13 @@ def test_last_picks_the_newest_resumable(state_home: Path) -> None:
 def test_last_with_nothing_resumable(state_home: Path) -> None:
     store = ThreadStore()
     assert store.pick_last().record is None
-    store.save(ThreadRecord(_uuid(1), datetime.now(timezone.utc), "kept"))
+    store.save(ThreadRecord(_uuid(1), datetime.now(UTC), "kept"))
     store.remove(_uuid(1))
     assert store.pick_last().record is None
 
 
 def test_profiles_do_not_see_each_others_records(state_home: Path) -> None:
-    ThreadStore("a").save(ThreadRecord(_uuid(1), datetime.now(timezone.utc), "kept"))
+    ThreadStore("a").save(ThreadRecord(_uuid(1), datetime.now(UTC), "kept"))
     assert ThreadStore("b").pick_last().record is None
     pick = ThreadStore("a").pick_last()
     assert pick.record is not None
@@ -219,7 +219,7 @@ def test_handle_writes_at_the_first_id_and_adds_the_token_later(state_home: Path
 @pytest.mark.parametrize("status", ["running", "kept"])
 def test_a_forgotten_record_is_never_kept_again(state_home: Path, status: str) -> None:
     store = ThreadStore()
-    record = ThreadRecord(UUID, datetime.now(timezone.utc), status, read_write_token=TOKEN)  # type: ignore[arg-type]
+    record = ThreadRecord(UUID, datetime.now(UTC), status, read_write_token=TOKEN)  # type: ignore[arg-type]
     store.save(record)
     handle = ThreadHandle(store, record=record)
     handle.observe(UUID, TOKEN)
@@ -266,7 +266,7 @@ def _dead_pid() -> int:
 def test_no_token_bearing_field_shows_in_a_repr() -> None:
     from pplx_agent_tools.verbs._ask_common import AskStreamState
 
-    record = ThreadRecord(UUID, datetime.now(timezone.utc), "kept", read_write_token=TOKEN)
+    record = ThreadRecord(UUID, datetime.now(UTC), "kept", read_write_token=TOKEN)
     state = AskStreamState(backend_uuid=UUID, read_write_token=TOKEN)
     assert TOKEN not in repr(record) and TOKEN not in repr(state)
     assert UUID in repr(record)
@@ -279,7 +279,7 @@ def test_an_undecodable_record_file_is_skipped_counted_and_never_breaks_a_save(
     state_home: Path, junk: bytes
 ) -> None:
     store = ThreadStore()
-    store.save(ThreadRecord(UUID, datetime.now(timezone.utc), "kept"))
+    store.save(ThreadRecord(UUID, datetime.now(UTC), "kept"))
     (store.directory / ("f" * 32 + ".json")).write_bytes(junk)
     pick = store.pick_last()
     assert pick.record is not None and pick.record.backend_uuid == UUID
@@ -292,7 +292,7 @@ def test_an_undecodable_record_file_is_skipped_counted_and_never_breaks_a_save(
 
 def test_a_record_that_is_not_one_raises_on_load(state_home: Path) -> None:
     store = ThreadStore()
-    store.save(ThreadRecord(UUID, datetime.now(timezone.utc), "kept"))
+    store.save(ThreadRecord(UUID, datetime.now(UTC), "kept"))
     store._path(UUID).write_bytes(b"\xff\xfe corrupt")
     with pytest.raises(ValueError):
         store.load(UUID)
@@ -301,13 +301,13 @@ def test_a_record_that_is_not_one_raises_on_load(state_home: Path) -> None:
 
 def test_an_unlistable_directory_raises_rather_than_reading_as_empty(state_home: Path) -> None:
     store = ThreadStore()
-    store.save(ThreadRecord(UUID, datetime.now(timezone.utc), "kept"))
+    store.save(ThreadRecord(UUID, datetime.now(UTC), "kept"))
     store.directory.chmod(0)
     try:
         with pytest.raises(PermissionError):
             store.pick_last()
         with pytest.raises(PermissionError):
             store.load(UUID)
-        store.prune(datetime.now(timezone.utc))
+        store.prune(datetime.now(UTC))
     finally:
         store.directory.chmod(0o700)
