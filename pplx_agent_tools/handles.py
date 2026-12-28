@@ -25,7 +25,7 @@ import os
 import shlex
 import stat
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, cast, get_args
 
@@ -104,7 +104,7 @@ def _parse(content: bytes) -> ThreadRecord | None:
     except ValueError:
         return None
     if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
+        when = when.replace(tzinfo=UTC)
     return ThreadRecord(
         backend_uuid=uuid,
         started=when,
@@ -118,7 +118,7 @@ def _parse(content: bytes) -> ThreadRecord | None:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _state_home() -> Path:
@@ -143,7 +143,7 @@ def _alive(pid: int) -> bool:
 
 def _mtime(path: Path) -> datetime | None:
     try:
-        return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        return datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
         return None
 

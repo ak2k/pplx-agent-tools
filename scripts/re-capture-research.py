@@ -35,7 +35,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     slug = re.sub(r"[^a-z0-9]+", "-", args.query.lower())[:40].strip("-")
     label = args.label or f"{slug}-{ts}"
     OUT_DIR.mkdir(parents=True, exist_ok=True)

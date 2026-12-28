@@ -20,9 +20,7 @@ response.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Generic, Literal, TypeAlias, TypeVar, final
-
-from typing_extensions import assert_never
+from typing import Generic, Literal, TypeAlias, TypeVar, assert_never, final
 
 from pplx_agent_tools.askstream.blocks import Change
 from pplx_agent_tools.askstream.frames import Reconnectable, Stage

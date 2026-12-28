@@ -23,9 +23,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
-from typing import Any, Protocol, TextIO, TypeAlias, final
-
-from typing_extensions import assert_never
+from typing import Any, Protocol, TextIO, TypeAlias, assert_never, final
 
 from pplx_agent_tools.askstream import fsm
 from pplx_agent_tools.askstream.blocks import BlockStore, CapExceeded

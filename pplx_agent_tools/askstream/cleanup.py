@@ -10,9 +10,7 @@ it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypeAlias, final
-
-from typing_extensions import assert_never
+from typing import Literal, TypeAlias, assert_never, final
 
 from pplx_agent_tools.askstream.fsm import (
     Done,

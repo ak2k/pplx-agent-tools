@@ -15,7 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -103,7 +103,7 @@ def main(query: str, send_text: bool, out_dir: Path) -> int:
     client = Client.from_default_cookies()
     body = build_body(query, send_text=send_text)
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     label = f"{query.replace(' ', '_')[:30]}-text_{send_text}-{ts}"
     out_dir.mkdir(parents=True, exist_ok=True)
     events_path = out_dir / f"{label}.events.jsonl"

@@ -21,9 +21,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, TextIO, TypeAlias
-
-from typing_extensions import assert_never
+from typing import Literal, TextIO, TypeAlias, assert_never
 
 from ..askstream.blocks import BlockStore, Desynced
 from ..askstream.cleanup import (

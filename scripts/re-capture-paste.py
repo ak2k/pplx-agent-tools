@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from playwright.async_api import async_playwright
@@ -41,7 +41,7 @@ async def main() -> int:
         for n, v in raw.items()
     ]
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     har_path = OUT_DIR / f"paste-{ts}.har"
     log_path = OUT_DIR / f"paste-{ts}.requests.jsonl"

@@ -11,8 +11,11 @@ The pure-helper coverage (split, escape, blob roundtrip) lives in
 from __future__ import annotations
 
 import sqlite3
+import tomllib
+from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from pplx_agent_tools.errors import SchemaError
 from pplx_agent_tools.verbs.snippets import (
@@ -246,48 +249,9 @@ def test_build_index_refuses_sqlite_below_3_38(monkeypatch: pytest.MonkeyPatch) 
     assert "3.37.2" in message
 
 
-def test_the_lock_gives_the_flake_python_pillow_13_or_newer() -> None:
-    """fastembed pulls in pillow, and pillow 12.2.0 carries several 9.8 CVEs.
-
-    The flake builds on python 3.12, so every pillow the lock selects for 3.12
-    must be 13 or newer; 3.10, which pillow 13 dropped, may keep 12.x.
-    """
-    from pathlib import Path
-
-    from packaging.markers import Marker
-    from packaging.version import Version
-
-    # tomllib is stdlib from python 3.11; requires-python still admits 3.10.
-    tomllib = pytest.importorskip("tomllib")
-
-    # Every python 3.12 patch release on each system flake.nix declares, so a
-    # lock that forks pillow by patch release or platform cannot slip past.
-    platforms = [
-        ("linux", "Linux", "x86_64"),
-        ("linux", "Linux", "aarch64"),
-        ("darwin", "Darwin", "arm64"),
-        ("darwin", "Darwin", "x86_64"),
-    ]
-    envs = [
-        {
-            "python_full_version": f"3.12.{patch}",
-            "python_version": "3.12",
-            "sys_platform": sys_platform,
-            "platform_system": platform_system,
-            "platform_machine": machine,
-        }
-        for patch in range(40)
-        for sys_platform, platform_system, machine in platforms
-    ]
+def test_every_pillow_in_the_lock_is_13_or_newer() -> None:
+    """fastembed pulls in pillow, and pillow 12 carries several 9.8 CVEs."""
     lock = tomllib.loads((Path(__file__).parent.parent / "uv.lock").read_text())
-    chosen = [
-        p["version"]
-        for p in lock["package"]
-        if p["name"] == "pillow"
-        and (
-            not p.get("resolution-markers")
-            or any(Marker(m).evaluate(env) for m in p["resolution-markers"] for env in envs)
-        )
-    ]
-    assert chosen, "uv.lock selects no pillow for python 3.12"
-    assert all(Version(v) >= Version("13") for v in chosen), chosen
+    versions = [p["version"] for p in lock["package"] if p["name"] == "pillow"]
+    assert versions, "uv.lock holds no pillow"
+    assert all(Version(v) >= Version("13") for v in versions), versions
