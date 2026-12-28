@@ -65,13 +65,17 @@ def web(*urls: str, **extra: Any) -> dict[str, Any]:
     return snap("web_results", "web_result_block", {"web_results": rows, **extra})
 
 
-def workflow_text(*items: tuple[list[str], str | None]) -> dict[str, Any]:
+def workflow_text(
+    *items: tuple[list[str], str | None], variant: str | None = None
+) -> dict[str, Any]:
     """A workflow document with one step per text item (chunks, text)."""
     steps: list[dict[str, Any]] = []
     for chunks, text in items:
         tp: dict[str, Any] = {"chunks": chunks}
         if text is not None:
             tp["text"] = text
+        if variant is not None:
+            tp["variant"] = variant
         steps.append({"items": [{"type": "WORKFLOW_ITEM_TEXT", "payload": {"text_payload": tp}}]})
     return {"steps": steps}
 

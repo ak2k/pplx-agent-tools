@@ -138,8 +138,8 @@ RESEARCH = sorted((FIXTURES / "research").glob("*.events.jsonl"))
 def test_legacy_research_fixture_reads_ask_text_with_no_ambiguity(path: Path) -> None:
     """Legacy research returns its terminal `text`; the projections still
     pick `ask_text`, and its final answer is the FINAL cover note."""
-    store, completed = _replay(path, "ask_text_only")
-    ans, drift = answer(store, "ask_text_only")
+    store, completed = _replay(path, "ask_text_or_answer_item")
+    ans, drift = answer(store, "ask_text_or_answer_item")
     assert (ans.source, drift, completed) == (AskTextPath(), (), True)
     assert ans.final is not None
     final_text = json.loads(_payloads(path)[-1]["text"])

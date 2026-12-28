@@ -62,7 +62,10 @@ from ..askstream.policy import (
 from ..askstream.projections import (
     READS,
     ReadKey,
+    WorkflowPath,
     citation_warnings,
+    holds_unmarked_text,
+    other_answers,
     report_body,
     research_answer,
 )
@@ -103,6 +106,9 @@ _READ_LABELS: dict[ReadKey, str] = {
 }
 # The projections a reconnect can rewind, as a warning names them.
 _REWOUND_LABELS = {"answer": "cover note", "report_body": "report"}
+
+
+UNMARKED_TEXT = "it held workflow text not marked as the answer"
 
 
 @dataclass(frozen=True)
@@ -165,9 +171,10 @@ class SnapshotConsumer:
 class ResearchRun:
     """A finished run: what research builds its result from, and the parts
     a caller may inspect. `body_len`, `best` and `saw` feed v0.8's
-    shortfall verdict; `warnings` holds the projection's citation warning,
-    and `unread` a warning for each field of a projected answer the store
-    could not keep whole, which marks the answer short."""
+    shortfall verdict; `warnings` holds the projection's citation warning and
+    one for each answer left out, and `unread` a warning for each field of a
+    projected answer the store could not keep whole, which marks the answer
+    short."""
 
     driver: Driver
     store: BlockStore
@@ -244,7 +251,7 @@ def research_stream(
     if isinstance(policy, PolicyError):
         raise ValueError(policy.reason)
     state = AskStreamState() if state is None else state
-    store = BlockStore("ask_text_only", policy.limits, expect_text=True)
+    store = BlockStore("ask_text_or_answer_item", policy.limits, expect_text=True)
     consumer = SnapshotConsumer(decoder, store)
 
     def seen(data: dict[str, object]) -> None:
@@ -455,13 +462,20 @@ def _salvage(
     thread: ThreadStatus,
     outcome: Outcome,
 ) -> ResearchRun:
-    """The answer from the newest decoded `text`, or else from the
-    projections, whose sources are the run's retained list."""
-    if consumer.text is not None:
+    """The answer from the newest decoded `text`, or else (no `text`, or one
+    without an answer) from the projections, whose sources are the run's
+    retained list. `ask_text` is not read beside a `text` without an answer:
+    it can hold the clarifying question that `text` names."""
+    paths = "ask_text_or_answer_item" if consumer.text is None else "answer_item"
+    projected = research_answer(store, state.saw_completed, paths)
+    retained = [Source(s.url, s.title, s.snippet) for s in store.run_sources]
+    if consumer.text is not None and (consumer.answer or not projected.text):
         # In diff mode only the terminal frame carries `text`, so the body
         # the patches built is the one earlier measure it can fall short of.
         best = {**consumer.best, "body": max(consumer.best["body"], consumer.report_high)}
         saw = {**consumer.saw, "body": consumer.saw["body"] or consumer.report_high > 0}
+        # Beside an answer, `text` alone says which sources it has.
+        streamed = [] if consumer.answer else retained
         return ResearchRun(
             driver,
             store,
@@ -470,14 +484,13 @@ def _salvage(
             thread,
             outcome,
             answer=consumer.answer,
-            sources=consumer.sources,
+            sources=consumer.sources or streamed,
             body_len=consumer.body_len,
             best=best,
             saw=saw,
             questions=consumer.questions,
-            warnings=[],
+            warnings=_other_answers(store, state, consumer, consumer.answer),
         )
-    projected = research_answer(store, state.saw_completed)
     unread = _unread(store, driver.drift)
     # A terminal frame restates every projection whole.
     if not state.saw_completed:
@@ -490,14 +503,31 @@ def _salvage(
         thread,
         outcome,
         answer=projected.text,
-        sources=[Source(s.url, s.title, s.snippet) for s in store.run_sources],
+        sources=retained,
         body_len=len(report_body(store)),
         best={"body": consumer.report_high, "total": 0},
         saw={"body": consumer.report_high > 0, "last_frame_decoded": consumer.decode_error is None},
-        questions=None,
-        warnings=list(citation_warnings(projected)),
+        questions=consumer.questions,
+        warnings=[
+            *citation_warnings(projected),
+            *_other_answers(store, state, consumer, projected.text),
+        ],
         unread=unread,
     )
+
+
+def _other_answers(
+    store: BlockStore, state: AskStreamState, consumer: SnapshotConsumer, shown: str
+) -> list[str]:
+    """A warning for each answer the result leaves out. `ask_text` is no
+    answer when the run asked questions, and only restates one in `text`."""
+    if not shown:
+        return []
+    ask_text = not consumer.answer and consumer.questions is None
+    return [
+        f"the run sent another answer ({len(t)} chars) that is not in this one"
+        for t in other_answers(store, shown, state.saw_completed, ask_text=ask_text)
+    ]
 
 
 def _unread(store: BlockStore, drift: Counter[Drift]) -> list[str]:
@@ -505,7 +535,10 @@ def _unread(store: BlockStore, drift: Counter[Drift]) -> list[str]:
     patch left out of sync, or that arrived without the list it is read
     from: the answer may be missing what it held."""
     out: list[str] = []
-    for key, label in _READ_LABELS.items():
+    labels = dict(_READ_LABELS)
+    if not store.get("unified_assets"):
+        labels["workflow"] = "answer"
+    for key, label in labels.items():
         state = store.state(READS[key])
         if isinstance(state, Desynced):
             out.append(
@@ -522,7 +555,7 @@ def _unread(store: BlockStore, drift: Counter[Drift]) -> list[str]:
 
 
 def _cover_len(store: BlockStore) -> int:
-    ans, _ = project_answer(store, "ask_text_only")
+    ans, _ = project_answer(store, "ask_text_or_answer_item")
     return len(ans.streamed)
 
 
@@ -530,16 +563,19 @@ def _rewound(store: BlockStore, cover_high: int) -> list[str]:
     """A warning for each projection a reconnect snapshot restated without
     text the run held, and for a cover note shorter than the longest it
     streamed however it got there: the report body beside it can be whole."""
+    ans, _ = project_answer(store, "ask_text_or_answer_item")
+    answer_label = "answer" if isinstance(ans.source, WorkflowPath) else _REWOUND_LABELS["answer"]
+    labels = {**_REWOUND_LABELS, "answer": answer_label}
     out = [
         f"a reconnect restated the {label} without text already received, so the "
         "answer may be missing content"
-        for name, label in _REWOUND_LABELS.items()
+        for name, label in labels.items()
         if name in store.rewound
     ]
     n = _cover_len(store)
     if n < cover_high and "answer" not in store.rewound:
         out.append(
-            f"the cover note streamed {cover_high} chars but reads {n}, so the answer "
+            f"the {answer_label} streamed {cover_high} chars but reads {n}, so the answer "
             "may be missing content"
         )
     return out
@@ -571,7 +607,7 @@ def raise_if_empty(
     undecodable = run.consumer.decode_error
     if run.consumer.text is None and undecodable is not None and not (run.answer or run.sources):
         raise SchemaError(f"{undecodable}{error_notes(notes)}") from undecodable
-    if run.answer or run.sources or (run.consumer.text is not None and run.state.saw_completed):
+    if run.answer or run.sources:
         return
     if ended_on_auth(outcome):
         e = run.driver.last_error
@@ -584,8 +620,23 @@ def raise_if_empty(
         endpoint=endpoint,
         timeout=timeout,
         cutoff=run.state.cutoff,
-        warnings=[*decoder.unanswered(run.questions), *notes],
+        warnings=[
+            *decoder.unanswered(run.questions),
+            *run.unread,
+            *([UNMARKED_TEXT] if holds_unmarked_text(run.store) else []),
+            *notes,
+        ],
     )
+
+
+def no_answer_warning(run: ResearchRun) -> str:
+    """Why a run with sources returns no answer, as far as its stream shows."""
+    why = (
+        "the run completed but sent no answer pplx could read"
+        if run.state.saw_completed
+        else "the stream ended before an answer arrived"
+    )
+    return f"{why}; {UNMARKED_TEXT}" if holds_unmarked_text(run.store) else why
 
 
 def ended_on_auth(outcome: Outcome) -> bool:

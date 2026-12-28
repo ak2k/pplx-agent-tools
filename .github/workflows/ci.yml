@@ -24,7 +24,7 @@ jobs:
       matrix:
         os:
           - ubuntu-latest   # x86_64-linux
-          - macos-14        # aarch64-darwin (matches the user's primary target)
+          - macos-15        # aarch64-darwin (matches the user's primary target)
     steps:
       - uses: actions/checkout@v6
 

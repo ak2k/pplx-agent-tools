@@ -39,7 +39,7 @@ SANITIZER_SCRIPT = ROOT / "scripts" / "re-sanitize-diff-fixture.py"
 RESEARCH_SANITIZER_SCRIPT = ROOT / "scripts" / "re-sanitize-research-fixture.py"
 
 ASK: P.AnswerPaths = "ask_text_or_workflow"
-RESEARCH: P.AnswerPaths = "ask_text_only"
+RESEARCH: P.AnswerPaths = "ask_text_or_answer_item"
 
 # run name → (fixture files in stream order, answer paths)
 RUNS: dict[str, tuple[tuple[str, ...], P.AnswerPaths]] = {
@@ -50,12 +50,18 @@ RUNS: dict[str, tuple[tuple[str, ...], P.AnswerPaths]] = {
     "p2-fetch": (("p2-fetch",), ASK),
     "p1-A": (("p1-A",), RESEARCH),
     "p1-B": (("p1-B",), RESEARCH),
+    "research-answer-item": (("research-answer-item",), RESEARCH),
     "p3-research": (("p3-research-initial", "p3-research-reconnect1"), RESEARCH),
     "p3-ask": (("p3-ask-initial", "p3-ask-reconnect1"), ASK),
 }
 RENUMBERED = {"p2-claude48opusthinking-1", "p2-claude48opusthinking-4"}
-WORKFLOW_RUNS = {"p2-turbo-1", "p2-fetch"}
-RESEARCH_RUNS = [name for name, (_, paths) in RUNS.items() if paths == RESEARCH]
+WORKFLOW_RUNS = {"p2-turbo-1", "p2-fetch", "research-answer-item"}
+# The research runs whose terminal frame carries `text`.
+RESEARCH_RUNS = [
+    name
+    for name, (_, paths) in RUNS.items()
+    if paths == RESEARCH and name != "research-answer-item"
+]
 RECONNECT_RUNS = {name for name, (files, _) in RUNS.items() if len(files) > 1}
 
 

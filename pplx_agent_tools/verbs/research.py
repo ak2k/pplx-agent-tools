@@ -19,7 +19,9 @@ docs/wire/perplexity-ask-research.md), with two important differences:
      includes…"); the report itself is a RESEARCH_ANSWER block asset
      (`assets[].research_report.source_content`), so the answer we return is the
      cover note followed by that body. Sources accumulate across SEARCH_RESULTS
-     blocks' `content.web_results`.
+     blocks' `content.web_results`. A run can instead send no `text` at all and
+     its whole answer as a `workflow_block` text item marked `variant: "answer"`
+     (askstream/projections.py).
   3. Diff mode. The request asks for block patches instead of repeated
      snapshots (`send_back_text_in_streaming_api: false`), which makes the
      download about a tenth of the size; `text` then arrives only on the
@@ -62,6 +64,7 @@ from ._research_stream import (
     Decoder,
     ResearchRun,
     ended_on_auth,
+    no_answer_warning,
     raise_if_empty,
     research_stream,
 )
@@ -324,7 +327,10 @@ def finish_report(
     )
     if run.unread:
         content_shortfall, warnings = True, run.unread + warnings
-    warnings += _clarifying_warnings(run.questions)
+    if not run.answer:
+        content_shortfall = True
+        warnings.insert(0, no_answer_warning(run))
+    warnings += _clarifying_warnings(run.questions, no_answer=not run.answer)
     downgraded: bool | None = None
     if requested_model is not None:
         downgraded, downgrade_warnings = downgrade_verdict(state, requested_model)

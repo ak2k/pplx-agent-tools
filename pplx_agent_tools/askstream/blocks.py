@@ -46,6 +46,7 @@ from pplx_agent_tools.askstream.projections import (
     AskTextPath,
     ReadKey,
     WebSource,
+    WorkflowPath,
     answer,
     citations_renumbered,
     latest_sources,
@@ -331,9 +332,11 @@ class BlockStore:
             if kind == "reconnect":
                 progress = self._past_high_water(before, after) or report_grew or new_source
         if terminal:
-            _, ambiguous = answer(self, self._answer_paths)
+            ans, ambiguous = answer(self, self._answer_paths)
             drift += self._once(ambiguous + projection_missing(self))
-            if self._expect_text and frame.text is None:
+            # A run answered in a workflow item sends no `text`.
+            in_workflow = isinstance(ans.source, WorkflowPath)
+            if self._expect_text and frame.text is None and not in_workflow:
                 drift += self._once((Drift("projection_missing", name_of("text")),))
         return FrameApplied("progress" if progress else "idle", tuple(drift), parity)
 

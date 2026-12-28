@@ -76,6 +76,16 @@ message_mode, answer_modes, reconnectable, cursor, search_mode
   `GET /rest/sse/perplexity_ask/reconnect/{resume_entry_uuid}` — the basis for
   fixing the exit-6 partial-stream blind-retry (resume from cursor instead).
 
+## Answer in a workflow item (verified 2026-12-26)
+
+Two of two `pplx_alpha` runs, a short one and a broad one, sent no `text`,
+`ask_text` or `unified_assets` on any frame, COMPLETED included. The answer is the last
+`workflow_block` step's `WORKFLOW_ITEM_TEXT`: `payload.text_payload.chunks`
+streams it, `text` holds it whole once `text_completed` is set, and both the
+item and its payload carry `variant: "answer"`. The per-step summaries of the
+older form ("Insights" steps) are the same item type with no `variant`, so the
+mark is what tells the answer apart.
+
 ## Observations
 
 - **Latency:** ~11 s (simple query) to ~54 s (multi-part query). Minutes-scale

@@ -787,7 +787,7 @@ def research_stream(body: str) -> list[AskFrame]:
 
 
 def test_report_body_mutation_gives_exactly_one_mismatch() -> None:
-    s = store("ask_text_only")
+    s = store("ask_text_or_answer_item")
     results = feed(
         s,
         *research_stream("Body"),
@@ -836,7 +836,7 @@ def test_reconnect_snapshot_behind_is_a_mismatch() -> None:
 
 
 def test_reconnect_behind_on_report_body_is_a_mismatch() -> None:
-    s = store("ask_text_only")
+    s = store("ask_text_or_answer_item")
     feed(s, *research_stream("Body grows"))
     s.begin_reconnect()
     (r,) = feed(s, frame(snap("unified_assets", "unified_assets_block", report("Body"))))
@@ -875,7 +875,7 @@ def _held_snapshot(
 def test_a_reconnect_snapshot_is_progress_only_past_a_high_water(
     snapshot: AskFrame, change: str
 ) -> None:
-    s = store("ask_text_only")
+    s = store("ask_text_or_answer_item")
     report_frame = frame(
         diff("unified_assets", "unified_assets_block", replace("", report("Body")))
     )
@@ -927,13 +927,13 @@ def test_ambiguity_and_missing_paths_are_reported_at_the_terminal_frame_only() -
 
 
 def test_research_ignores_workflow_text_at_the_terminal() -> None:
-    s = store("ask_text_only", expect_text=True)
+    s = store("ask_text_or_answer_item", expect_text=True)
     both = (md(["A"], 0), snap("workflow_root", "workflow_block", workflow_text((["W"], None))))
     (end,) = feed(s, terminal(*both, text="[]"))
     assert end.drift == ()
 
 
 def test_research_terminal_without_text_is_projection_missing() -> None:
-    s = store("ask_text_only", expect_text=True)
+    s = store("ask_text_or_answer_item", expect_text=True)
     (end,) = feed(s, terminal(md(["A"], 0)))
     assert end.drift == (Drift("projection_missing", name_of("text")),)
